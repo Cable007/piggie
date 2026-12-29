@@ -3,7 +3,6 @@ require("dotenv").config();
 
 const express = require("express");
 const session = require("express-session");
-const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
@@ -15,13 +14,14 @@ const app = express();
 const port = Number(process.env.PORT || 1000);
 const DATA_DIR = path.join(__dirname, "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
-const INVITES_FILE = path.join(DATA_DIR, "invites.json");
 
 function log(event, details = {}) {
+  // Never log cookies, passwords, login keys, or raw request bodies.
   console.log(`[${new Date().toISOString()}] [${event}]`, JSON.stringify(details));
 }
 
 let requestCounter = 0;
+
 app.use((req, res, next) => {
   const requestId = `${Date.now().toString(36)}-${(++requestCounter).toString(36)}`;
   req.requestId = requestId;
@@ -46,7 +46,7 @@ app.use((req, res, next) => {
   next();
 });
 
-for (const key of ["SESSION_SECRET", "CLAN_NAME", "BLACKET_COOKIE", "ADMIN_KEY"]) {
+for (const key of ["SESSION_SECRET", "CLAN_NAME", "BLACKET_COOKIE", "DASHBOARD_KEY"]) {
   if (!process.env[key]) {
     console.error(`Missing required environment variable: ${key}`);
     process.exit(1);
@@ -78,15 +78,9 @@ const authLimiter = rateLimit({
   legacyHeaders: false
 });
 
-const inviteLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 20,
-  standardHeaders: "draft-7",
-  legacyHeaders: false
-});
-
 let clanCache = { at: 0, data: null };
 let writeQueue = Promise.resolve();
+
 const CLAN_CACHE_MS = 30_000;
 
 async function readJson(file, fallback) {
@@ -101,7 +95,13 @@ async function readJson(file, fallback) {
 async function writeJson(file, value) {
   writeQueue = writeQueue.then(async () => {
     const temp = `${file}.tmp`;
-    await fs.writeFile(temp, JSON.stringify(value, null, 2), "utf8");
+
+    await fs.writeFile(
+      temp,
+      JSON.stringify(value, null, 2),
+      "utf8"
+    );
+
     await fs.rename(temp, file);
   });
 
@@ -116,21 +116,16 @@ async function saveUsers(users) {
   return writeJson(USERS_FILE, users);
 }
 
-async function getInvites() {
-  return readJson(INVITES_FILE, []);
-}
-
-async function saveInvites(invites) {
-  return writeJson(INVITES_FILE, invites);
-}
-
 function memberId(member) {
   const value = member?.id ?? member?._id;
   return value == null ? null : String(value);
 }
 
 function cleanUsername(value) {
-  return String(value || "").trim().replace(/^@/, "").slice(0, 32);
+  return String(value || "")
+    .trim()
+    .replace(/^@/, "")
+    .slice(0, 32);
 }
 
 function safeUser(user) {
@@ -141,9 +136,11 @@ function safeUser(user) {
   };
 }
 
+// Archive members who leave, and restore their saved profile if they return.
 async function syncMembership(members) {
   const ids = new Set(members.map(memberId).filter(Boolean));
   const users = await getUsers();
+
   let changed = false;
 
   for (const user of users) {
@@ -160,7 +157,9 @@ async function syncMembership(members) {
     }
   }
 
-  if (changed) await saveUsers(users);
+  if (changed) {
+    await saveUsers(users);
+  }
 }
 
 function parseCookieHeader(cookieHeader) {
@@ -170,6 +169,7 @@ function parseCookieHeader(cookieHeader) {
     .filter(Boolean)
     .map(part => {
       const separator = part.indexOf("=");
+
       if (separator <= 0) return null;
 
       return {
@@ -185,7 +185,9 @@ function parseCookieHeader(cookieHeader) {
 }
 
 function extractClanFromBody(body, configuredName) {
-  const normalizedName = String(configuredName || "").trim().toLowerCase();
+  const normalizedName = String(configuredName || "")
+    .trim()
+    .toLowerCase();
 
   const candidates = [
     body?.clan,
@@ -199,7 +201,9 @@ function extractClanFromBody(body, configuredName) {
   return candidates.find(item =>
     Array.isArray(item?.members) &&
     String(item?.name || "").trim().toLowerCase() === normalizedName
-  ) || candidates.find(item => Array.isArray(item?.members)) || null;
+  ) || candidates.find(item =>
+    Array.isArray(item?.members)
+  ) || null;
 }
 
 async function fetchClanThroughBrowserless(url, cookie, startedAt) {
@@ -235,6 +239,7 @@ async function fetchClanThroughBrowserless(url, cookie, startedAt) {
     }
 
     const page = await context.newPage();
+
     page.setDefaultNavigationTimeout(30000);
 
     const response = await page.goto(url, {
@@ -265,7 +270,7 @@ async function fetchClanThroughBrowserless(url, cookie, startedAt) {
 
     if (status && status >= 400) {
       throw new Error(
-        `Cloudflare/Blacket rejected the Browserless browser request (HTTP ${status}${cfRay ? `; Ray ID ${cfRay}` : ""}).`
+        `Cloudflare/Blacket rejected the Browserless request (HTTP ${status}${cfRay ? `; Ray ID ${cfRay}` : ""}).`
       );
     }
 
@@ -279,12 +284,12 @@ async function fetchClanThroughBrowserless(url, cookie, startedAt) {
 
       if (challengeLike) {
         throw new Error(
-          "Blacket returned a Cloudflare verification page to Browserless. The browser session needs an authorized interactive verification; this code will not attempt to bypass it."
+          "Blacket returned a Cloudflare verification page to Browserless."
         );
       }
 
       throw new Error(
-        "Browserless opened Blacket, but the response was not JSON. Check whether Blacket requires an interactive login or verification."
+        "Browserless opened Blacket, but the response was not JSON."
       );
     }
 
@@ -337,7 +342,8 @@ async function fetchClan(force = false) {
 
   const cookie = String(process.env.BLACKET_COOKIE || "");
 
-  const cookieNames = cookie.split(";")
+  const cookieNames = cookie
+    .split(";")
     .map(part => part.trim().split("=", 1)[0])
     .filter(Boolean);
 
@@ -361,7 +367,11 @@ async function fetchClan(force = false) {
   let body;
 
   if (useBrowserless) {
-    body = await fetchClanThroughBrowserless(url, cookie, startedAt);
+    body = await fetchClanThroughBrowserless(
+      url,
+      cookie,
+      startedAt
+    );
   } else {
     let response;
 
@@ -492,12 +502,16 @@ async function requireUser(req, res, next) {
     const clan = await fetchClan();
     const users = await getUsers();
 
-    const user = users.find(item => item.id === req.session.userId);
+    const user = users.find(item =>
+      item.id === req.session.userId
+    );
 
     if (
       !user ||
       !user.active ||
-      !clan.members.some(m => memberId(m) === user.blacketMemberId)
+      !clan.members.some(m =>
+        memberId(m) === user.blacketMemberId
+      )
     ) {
       if (user && user.active) {
         user.active = false;
@@ -512,8 +526,8 @@ async function requireUser(req, res, next) {
       });
     }
 
-    const currentMember = clan.members.find(
-      m => memberId(m) === user.blacketMemberId
+    const currentMember = clan.members.find(m =>
+      memberId(m) === user.blacketMemberId
     );
 
     const currentName = cleanUsername(currentMember.username);
@@ -551,179 +565,74 @@ app.get("/api/status", async (req, res) => {
   }
 });
 
-app.get("/api/admin/diagnostics", async (req, res) => {
-  const supplied = Buffer.from(String(req.get("x-admin-key") || ""));
-  const expected = Buffer.from(String(process.env.ADMIN_KEY || ""));
-
-  if (
-    !expected.length ||
-    supplied.length !== expected.length ||
-    !crypto.timingSafeEqual(supplied, expected)
-  ) {
-    log("DIAGNOSTICS DENIED", {
-      requestId: req.requestId,
-      ip: req.ip
-    });
-
-    return res.status(403).json({
-      ok: false,
-      error: "Invalid admin key."
-    });
-  }
-
-  log("DIAGNOSTICS START", {
-    requestId: req.requestId
-  });
-
-  try {
-    const clan = await fetchClan(true);
-
-    const result = {
-      ok: true,
-      server: "running",
-      blacket: "connected",
-      clanName: clan.name || process.env.CLAN_NAME,
-      memberCount: clan.members.length,
-      dataDirectoryExists: await fs.access(DATA_DIR).then(() => true).catch(() => false),
-      usersFileExists: await fs.access(USERS_FILE).then(() => true).catch(() => false),
-      invitesFileExists: await fs.access(INVITES_FILE).then(() => true).catch(() => false)
-    };
-
-    log("DIAGNOSTICS SUCCESS", {
-      requestId: req.requestId,
-      ...result
-    });
-
-    res.json(result);
-  } catch (error) {
-    log("DIAGNOSTICS FAILED", {
-      requestId: req.requestId,
-      error: error.message,
-      stack: error.stack?.split("\n").slice(0, 3)
-    });
-
-    res.status(503).json({
-      ok: false,
-      server: "running",
-      blacket: "failed",
-      error: error.message,
-      dataDirectoryExists: await fs.access(DATA_DIR).then(() => true).catch(() => false)
-    });
-  }
-});
-
-app.post("/api/register", authLimiter, async (req, res) => {
-  try {
-    const username = cleanUsername(req.body.username);
-    const code = String(req.body.inviteCode || "").trim();
-    const password = String(req.body.password || "");
-
-    if (!username || !code || password.length < 8 || password.length > 200) {
-      return res.status(400).json({
-        error: "Enter your clan username, invitation code, and a password of at least 8 characters."
-      });
-    }
-
-    const clan = await fetchClan(true);
-
-    const member = clan.members.find(
-      m => cleanUsername(m.username).toLowerCase() === username.toLowerCase()
-    );
-
-    if (!member || !memberId(member)) {
-      return res.status(403).json({
-        error: "That username is not currently in the clan."
-      });
-    }
-
-    const codeHash = crypto.createHash("sha256").update(code).digest("hex");
-    const invites = await getInvites();
-
-    const invite = invites.find(
-      item =>
-        item.codeHash === codeHash &&
-        item.blacketMemberId === memberId(member) &&
-        !item.usedAt
-    );
-
-    if (!invite) {
-      return res.status(403).json({
-        error: "That invitation code is invalid, already used, or belongs to another member."
-      });
-    }
-
-    const users = await getUsers();
-
-    if (users.some(user => user.blacketMemberId === memberId(member))) {
-      return res.status(409).json({
-        error: "An account already exists for this clan member. Try logging in."
-      });
-    }
-
-    const user = {
-      id: crypto.randomUUID(),
-      blacketMemberId: memberId(member),
-      username: cleanUsername(member.username),
-      passwordHash: await bcrypt.hash(password, 12),
-      active: true,
-      createdAt: new Date().toISOString(),
-      archivedAt: null
-    };
-
-    users.push(user);
-    invite.usedAt = new Date().toISOString();
-
-    await saveUsers(users);
-    await saveInvites(invites);
-
-    req.session.userId = user.id;
-
-    res.status(201).json({
-      user: safeUser(user)
-    });
-  } catch (error) {
-    console.error("Registration failed:", error.message);
-
-    res.status(500).json({
-      error: "Registration failed. Please try again."
-    });
-  }
-});
-
+// Login directly against Blacket's active clan member list.
+// No registration or invitation system is used.
 app.post("/api/login", authLimiter, async (req, res) => {
   try {
     const username = cleanUsername(req.body.username);
-    const password = String(req.body.password || "");
+    const keyPhrase = String(req.body.keyPhrase || "");
 
+    if (!username || !keyPhrase) {
+      return res.status(400).json({
+        error: "Enter your Blacket username and clan login key."
+      });
+    }
+
+    const suppliedKey = Buffer.from(keyPhrase, "utf8");
+    const expectedKey = Buffer.from(
+      String(process.env.DASHBOARD_KEY || ""),
+      "utf8"
+    );
+
+    if (
+      !expectedKey.length ||
+      suppliedKey.length !== expectedKey.length ||
+      !crypto.timingSafeEqual(suppliedKey, expectedKey)
+    ) {
+      return res.status(401).json({
+        error: "Incorrect clan login key."
+      });
+    }
+
+    // Blacket's current clan members list is the source of truth.
     const clan = await fetchClan(true);
 
-    const member = clan.members.find(
-      m => cleanUsername(m.username).toLowerCase() === username.toLowerCase()
+    const member = clan.members.find(m =>
+      cleanUsername(m.username).toLowerCase() === username.toLowerCase()
     );
 
     if (!member || !memberId(member)) {
       return res.status(403).json({
-        error: "You must currently be a member of the clan to log in."
+        error: "That username is not currently an active member of the clan."
       });
     }
 
+    // Automatically create a saved dashboard profile on first login.
+    // Existing profiles are restored using their permanent Blacket member ID.
     const users = await getUsers();
 
-    const user = users.find(
-      item => item.blacketMemberId === memberId(member)
+    let user = users.find(item =>
+      item.blacketMemberId === memberId(member)
     );
 
-    if (!user || !user.active) {
-      return res.status(403).json({
-        error: "No active dashboard account was found. Ask the clan owner for an invitation if this is your first time."
-      });
+    if (!user) {
+      user = {
+        id: crypto.randomUUID(),
+        blacketMemberId: memberId(member),
+        username: cleanUsername(member.username),
+        active: true,
+        createdAt: new Date().toISOString(),
+        archivedAt: null
+      };
+
+      users.push(user);
+    } else {
+      user.username = cleanUsername(member.username);
+      user.active = true;
+      user.archivedAt = null;
     }
 
-    if (!(await bcrypt.compare(password, user.passwordHash))) {
-      return res.status(401).json({
-        error: "Incorrect password."
-      });
-    }
+    await saveUsers(users);
 
     req.session.regenerate(err => {
       if (err) {
@@ -747,13 +656,15 @@ app.post("/api/login", authLimiter, async (req, res) => {
   }
 });
 
-app.post("/api/logout", (req, res) =>
-  req.session.destroy(() => res.json({ ok: true }))
-);
+app.post("/api/logout", (req, res) => {
+  req.session.destroy(() => res.json({ ok: true }));
+});
 
-app.get("/api/me", requireUser, (req, res) =>
-  res.json({ user: safeUser(req.dashboardUser) })
-);
+app.get("/api/me", requireUser, (req, res) => {
+  res.json({
+    user: safeUser(req.dashboardUser)
+  });
+});
 
 app.get("/api/clan", requireUser, async (req, res) => {
   try {
@@ -783,140 +694,11 @@ app.get("/api/clan", requireUser, async (req, res) => {
   }
 });
 
-app.post("/api/admin/invites", inviteLimiter, async (req, res) => {
-  const supplied = Buffer.from(String(req.get("x-admin-key") || ""));
-  const expected = Buffer.from(String(process.env.ADMIN_KEY));
-
-  if (
-    supplied.length !== expected.length ||
-    !crypto.timingSafeEqual(supplied, expected)
-  ) {
-    log("INVITE ADMIN AUTH FAILED", {
-      requestId: req.requestId,
-      ip: req.ip,
-      suppliedKeyPresent: supplied.length > 0
-    });
-
-    return res.status(403).json({
-      error: "Invalid admin key."
-    });
-  }
-
-  log("INVITE REQUEST AUTHORIZED", {
-    requestId: req.requestId,
-    ip: req.ip
-  });
-
-  try {
-    const username = cleanUsername(req.body.username);
-
-    log("INVITE USERNAME VALIDATED", {
-      requestId: req.requestId,
-      usernamePresent: Boolean(username)
-    });
-
-    if (!username) {
-      return res.status(400).json({
-        error: "Enter a clan member username."
-      });
-    }
-
-    log("INVITE FETCHING CLAN", {
-      requestId: req.requestId
-    });
-
-    const clan = await fetchClan(true);
-
-    log("INVITE CLAN AVAILABLE", {
-      requestId: req.requestId,
-      memberCount: clan.members.length
-    });
-
-    const member = clan.members.find(
-      m => cleanUsername(m.username).toLowerCase() === username.toLowerCase()
-    );
-
-    if (!member || !memberId(member)) {
-      log("INVITE MEMBER NOT FOUND", {
-        requestId: req.requestId,
-        username
-      });
-
-      return res.status(404).json({
-        error: "That user is not currently in the clan."
-      });
-    }
-
-    log("INVITE MEMBER FOUND", {
-      requestId: req.requestId,
-      memberIdPresent: true,
-      username: cleanUsername(member.username)
-    });
-
-    const users = await getUsers();
-
-    const existing = users.find(
-      user => user.blacketMemberId === memberId(member)
-    );
-
-    if (existing) {
-      if (!existing.active) {
-        existing.active = true;
-        existing.archivedAt = null;
-        await saveUsers(users);
-      }
-
-      return res.status(409).json({
-        error: "This member already has an account. Their old account has been restored; they should log in with their previous password."
-      });
-    }
-
-    const code = crypto.randomBytes(18).toString("base64url");
-    const invites = await getInvites();
-
-    invites.push({
-      blacketMemberId: memberId(member),
-      blacketUsername: cleanUsername(member.username),
-      codeHash: crypto.createHash("sha256").update(code).digest("hex"),
-      createdAt: new Date().toISOString(),
-      usedAt: null
-    });
-
-    log("INVITE SAVING", {
-      requestId: req.requestId,
-      inviteCount: invites.length
-    });
-
-    await saveInvites(invites);
-
-    log("INVITE CREATED", {
-      requestId: req.requestId,
-      username: cleanUsername(member.username),
-      codeGenerated: true
-    });
-
-    res.status(201).json({
-      username: cleanUsername(member.username),
-      inviteCode: code
-    });
-  } catch (error) {
-    log("INVITE CREATION FAILED", {
-      requestId: req.requestId,
-      error: error.message,
-      stack: error.stack?.split("\n").slice(0, 4)
-    });
-
-    res.status(503).json({
-      error: "Could not create invitation right now."
-    });
-  }
-});
-
 app.use(express.static(path.join(__dirname, "public")));
 
-app.get("*", (req, res) =>
-  res.sendFile(path.join(__dirname, "public", "index.html"))
-);
+app.get("*", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
 
 async function start() {
   log("STARTUP BEGIN", {
@@ -926,7 +708,7 @@ async function start() {
     clanName: process.env.CLAN_NAME,
     blacketCookieConfigured: Boolean(process.env.BLACKET_COOKIE),
     browserlessTokenConfigured: Boolean(process.env.BROWSERLESS_TOKEN),
-    adminKeyConfigured: Boolean(process.env.ADMIN_KEY),
+    dashboardKeyConfigured: Boolean(process.env.DASHBOARD_KEY),
     cookieSecure: process.env.COOKIE_SECURE !== "false"
   });
 
@@ -942,18 +724,12 @@ async function start() {
     await fs.writeFile(USERS_FILE, "[]\n", "utf8");
   }
 
-  try {
-    await fs.access(INVITES_FILE);
-  } catch {
-    await fs.writeFile(INVITES_FILE, "[]\n", "utf8");
-  }
-
-  app.listen(port, () =>
+  app.listen(port, () => {
     log("SERVER LISTENING", {
       port,
       environment: process.env.NODE_ENV || "development"
-    })
-  );
+    });
+  });
 }
 
 start().catch(error => {
