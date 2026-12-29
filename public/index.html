@@ -1,26 +1,622 @@
 
-<div id="authPanel">
-  <form id="loginForm">
-    <h2>Piggie Clan Dashboard</h2>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10131c">
+  <title>Piggie Clan Dashboard</title>
 
-    <input
-      type="text"
-      name="username"
-      placeholder="Your Blacket username"
-      autocomplete="username"
-      required
-    >
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
-    <input
-      type="password"
-      name="keyPhrase"
-      placeholder="Clan login key"
-      autocomplete="current-password"
-      required
-    >
+    :root {
+      --background: #10131c;
+      --surface: #191e2b;
+      --surface-light: #202738;
+      --border: #2c3548;
+      --text: #f2f4fa;
+      --muted: #9ba7bb;
+      --accent: #e6a4c8;
+      --accent-hover: #f0b9d8;
+      --success: #9ee6bd;
+      --danger: #ffb5b5;
+    }
 
-    <button type="submit">Log In</button>
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at top, #292239 0%, transparent 55%),
+        var(--background);
+      color: var(--text);
+      font-family: Inter, Arial, sans-serif;
+    }
 
-    <p id="authMessage"></p>
-  </form>
-</div>
+    button, input {
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Navigation */
+
+    .navbar {
+      height: 72px;
+      padding: 0 6%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(16, 19, 28, 0.88);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #d78eb9, #9275c7);
+      color: white;
+      font-size: 19px;
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    #navUser {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .logout-button {
+      padding: 9px 15px;
+      color: var(--text);
+      background: var(--surface-light);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      transition: 0.2s;
+    }
+
+    .logout-button:hover {
+      background: #343e53;
+    }
+
+    /* Main layout */
+
+    .container {
+      width: min(1100px, 90%);
+      margin: 45px auto;
+    }
+
+    .page-heading {
+      margin-bottom: 28px;
+    }
+
+    .page-heading h1 {
+      font-size: clamp(25px, 4vw, 34px);
+      margin-bottom: 8px;
+    }
+
+    .page-heading p {
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    /* Login */
+
+    .auth-wrapper {
+      min-height: calc(100vh - 150px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 35px 15px;
+    }
+
+    .auth-card {
+      width: min(420px, 100%);
+      padding: 38px;
+      background: rgba(25, 30, 43, 0.95);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 20px 70px rgba(0, 0, 0, 0.3);
+    }
+
+    .auth-logo {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 20px;
+      display: grid;
+      place-items: center;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #d78eb9, #9275c7);
+      font-size: 30px;
+    }
+
+    .auth-card h1 {
+      text-align: center;
+      font-size: 26px;
+      margin-bottom: 9px;
+    }
+
+    .auth-description {
+      color: var(--muted);
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.6;
+      margin-bottom: 28px;
+    }
+
+    .form-group {
+      margin-bottom: 17px;
+    }
+
+    .form-group label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #cbd3e1;
+    }
+
+    .form-group input {
+      width: 100%;
+      padding: 14px;
+      color: var(--text);
+      background: #111622;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      transition: 0.2s;
+    }
+
+    .form-group input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(230, 164, 200, 0.12);
+    }
+
+    .primary-button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 7px;
+      color: #211522;
+      background: var(--accent);
+      border: none;
+      border-radius: 10px;
+      font-weight: 800;
+      transition: 0.2s;
+    }
+
+    .primary-button:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .auth-footer {
+      margin-top: 22px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    /* Messages */
+
+    .message {
+      min-height: 20px;
+      margin-top: 15px;
+      font-size: 13px;
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    #globalMessage {
+      margin: 0 0 20px;
+      text-align: left;
+    }
+
+    /* Clan header */
+
+    .clan-banner {
+      padding: 30px;
+      margin-bottom: 25px;
+      background: linear-gradient(120deg, #29223c, #20283a);
+      border: 1px solid var(--border);
+      border-radius: 17px;
+    }
+
+    .clan-banner h1 {
+      font-size: 30px;
+      margin-bottom: 9px;
+    }
+
+    .clan-banner p {
+      color: #c0c5d5;
+      line-height: 1.6;
+    }
+
+    .clan-tag {
+      display: inline-block;
+      margin-bottom: 13px;
+      padding: 6px 11px;
+      background: rgba(230, 164, 200, 0.13);
+      color: var(--accent);
+      border: 1px solid rgba(230, 164, 200, 0.25);
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    /* Statistics */
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 30px;
+    }
+
+    .stat-card {
+      padding: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      transition: 0.2s;
+    }
+
+    .stat-card:hover {
+      transform: translateY(-3px);
+      border-color: #59627a;
+    }
+
+    .stat-label {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+
+    .stat-value {
+      font-size: 27px;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+    }
+
+    /* Members */
+
+    .members-card {
+      padding: 25px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+
+    .members-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+      margin-bottom: 22px;
+      flex-wrap: wrap;
+    }
+
+    .members-header h2 {
+      font-size: 20px;
+    }
+
+    .search-input {
+      width: min(280px, 100%);
+      padding: 11px 14px;
+      color: var(--text);
+      background: #111622;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+    }
+
+    .table-wrapper {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      padding: 14px;
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 13px 14px;
+      border-bottom: 1px solid rgba(44, 53, 72, 0.7);
+      font-size: 14px;
+    }
+
+    tbody tr:hover {
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .avatar {
+      width: 32px;
+      height: 32px;
+      margin-right: 10px;
+      border-radius: 9px;
+      object-fit: cover;
+      vertical-align: middle;
+      background: var(--surface-light);
+    }
+
+    /* Footer */
+
+    .footer {
+      padding: 25px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    /* Responsive */
+
+    @media (max-width: 800px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 500px) {
+      .navbar {
+        padding: 0 5%;
+      }
+
+      .brand {
+        font-size: 17px;
+      }
+
+      .nav-right {
+        gap: 10px;
+      }
+
+      .container {
+        width: 92%;
+        margin: 28px auto;
+      }
+
+      .stats-grid {
+        gap: 10px;
+      }
+
+      .stat-card {
+        padding: 16px;
+      }
+
+      .stat-value {
+        font-size: 23px;
+      }
+
+      .clan-banner {
+        padding: 22px;
+      }
+
+      .members-card {
+        padding: 17px;
+      }
+
+      .auth-card {
+        padding: 27px 22px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Navigation -->
+  <nav class="navbar">
+    <div class="brand">
+      <div class="brand-icon">P</div>
+      Piggie Dashboard
+    </div>
+
+    <div class="nav-right">
+      <span id="navUser"></span>
+
+      <button
+        id="logoutBtn"
+        class="logout-button hidden"
+        type="button"
+      >
+        Log Out
+      </button>
+    </div>
+  </nav>
+
+  <!-- Login -->
+  <main id="authPanel" class="auth-wrapper">
+    <section class="auth-card">
+
+      <div class="auth-logo">P</div>
+
+      <h1>Welcome Back</h1>
+
+      <p class="auth-description">
+        Sign in to the Piggie Clan Dashboard using your
+        Blacket username and the shared dashboard key.
+      </p>
+
+      <form id="loginForm">
+
+        <div class="form-group">
+          <label for="username">Blacket Username</label>
+
+          <input
+            id="username"
+            type="text"
+            name="username"
+            placeholder="Enter your Blacket username"
+            autocomplete="username"
+            required
+          >
+        </div>
+
+        <div class="form-group">
+          <label for="keyPhrase">Dashboard Key</label>
+
+          <input
+            id="keyPhrase"
+            type="password"
+            name="keyPhrase"
+            placeholder="Enter the dashboard key"
+            autocomplete="current-password"
+            required
+          >
+        </div>
+
+        <button class="primary-button" type="submit">
+          Log In
+        </button>
+
+        <p id="authMessage" class="message" aria-live="polite"></p>
+
+      </form>
+
+      <div class="auth-footer">
+        Access is available to current Piggie clan members only.
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Dashboard -->
+  <main id="dashboard" class="container hidden">
+
+    <div class="page-heading">
+      <h1>Clan Overview</h1>
+      <p>Welcome to your Piggie clan dashboard.</p>
+    </div>
+
+    <p id="globalMessage" class="message" aria-live="polite"></p>
+
+    <section class="clan-banner">
+      <span class="clan-tag">Clan Dashboard</span>
+
+      <h1 id="clanName">Piggie</h1>
+
+      <p id="clanDescription">
+        Loading clan description...
+      </p>
+    </section>
+
+    <!-- Statistics -->
+    <section class="stats-grid">
+
+      <div class="stat-card">
+        <div class="stat-label">Total Members</div>
+        <div class="stat-value" id="memberCount">—</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Clan Level</div>
+        <div class="stat-value" id="clanLevel">—</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Total EXP</div>
+        <div class="stat-value" id="clanExp">—</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Online Members</div>
+        <div class="stat-value" id="onlineCount">—</div>
+      </div>
+
+    </section>
+
+    <!-- Member list -->
+    <section class="members-card">
+
+      <div class="members-header">
+        <h2>Clan Members</h2>
+
+        <input
+          id="memberSearch"
+          class="search-input"
+          type="search"
+          placeholder="Search members..."
+          autocomplete="off"
+        >
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Member ID</th>
+            </tr>
+          </thead>
+
+          <tbody id="memberRows">
+            <tr>
+              <td colspan="2">Loading members...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    Piggie Clan Dashboard
+  </footer>
+
+  <script src="/app.js" defer></script>
+
+</body>
+</html>
