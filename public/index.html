@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Clan Dashboard</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Clan Dashboard</a>
+    <div id="navUser" class="muted"></div>
+    <button id="logoutBtn" class="secondary hidden">Log out</button>
+  </header>
+  <main class="wrap">
+    <section id="authPanel" class="auth-grid">
+      <div class="hero">
+        <p class="eyebrow">YOUR CLAN, IN ONE PLACE</p>
+        <h1>Welcome to your clan dashboard.</h1>
+        <p>Sign in with your dashboard account, or register using a one-time invitation from the clan owner.</p>
+        <p class="small muted">Your dashboard password is separate from your Blacket password.</p>
+      </div>
+      <div class="auth-card">
+        <div class="tabs">
+          <button class="tab active" data-tab="login">Log in</button>
+          <button class="tab" data-tab="register">Register</button>
+        </div>
+        <form id="loginForm">
+          <label>Blacket clan username<input name="username" autocomplete="username" required maxlength="32"></label>
+          <label>Dashboard password<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="primary" type="submit">Log in</button>
+        </form>
+        <form id="registerForm" class="hidden">
+          <label>Blacket clan username<input name="username" autocomplete="username" required maxlength="32"></label>
+          <label>One-time invitation code<input name="inviteCode" required autocomplete="off"></label>
+          <label>Create dashboard password<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+          <button class="primary" type="submit">Create account</button>
+        </form>
+        <p id="authMessage" class="message" role="status"></p>
+      </div>
+    </section>
+
+    <section id="dashboard" class="hidden">
+      <div class="dashboard-heading">
+        <div><p class="eyebrow">CLAN OVERVIEW</p><h1 id="clanName">Loading clan…</h1><p id="clanDescription" class="muted"></p></div>
+        <div class="member-count"><strong id="memberCount">—</strong><span>members</span></div>
+      </div>
+      <div class="stats">
+        <article class="stat"><span>Clan EXP</span><strong id="clanExp">—</strong></article>
+        <article class="stat"><span>Clan level</span><strong id="clanLevel">—</strong></article>
+        <article class="stat"><span>Online members</span><strong id="onlineCount">—</strong></article>
+      </div>
+      <section class="panel">
+        <div class="panel-heading"><h2>Clan members</h2><input id="memberSearch" placeholder="Search members…" aria-label="Search members"></div>
+        <div class="table-scroll"><table><thead><tr><th>Member</th><th>Blacket ID</th></tr></thead><tbody id="memberRows"></tbody></table></div>
+      </section>
+      <p class="small muted">Membership is checked against Blacket. Accounts are archived when members leave and restored with their saved data if they rejoin.</p>
+    </section>
+    <p id="globalMessage" class="message" role="status"></p>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
