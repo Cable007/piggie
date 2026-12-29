@@ -77,7 +77,9 @@ function renderMembers() {
     const tr = document.createElement("tr");
     const name = document.createElement("td");
     if (member.avatar) {
-      const img = document.createElement("img"); img.className = "avatar"; img.src = member.avatar; img.alt = ""; name.append(img);
+      const img = document.createElement("img"); img.className = "avatar";img.src = member.avatar.startsWith("http")
+  ? member.avatar
+  : `https://blacket.org${member.avatar.startsWith("/") ? "" : "/"}${member.avatar}`;; img.alt = ""; name.append(img);
     }
     name.append(document.createTextNode(member.username || "Unknown"));
     const id = document.createElement("td"); id.textContent = member.id || "—";
